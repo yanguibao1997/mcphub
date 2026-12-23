@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
@@ -90,6 +90,65 @@ const encryptionKey = async (allowCreate = false): Promise<Buffer> => {
 
 const bindingIdentity = (serverName: string, username: string): Buffer =>
   Buffer.from(JSON.stringify([serverName, username]));
+
+// ---------- per-principal cache directories (injected into stdio children) ----------
+//
+// Personal MCP servers commonly persist a login session/token next to their
+// process. With per-principal runtimes that file must never be shared between
+// users, so the hub hands every stdio child a private directory under the
+// settings directory and a credential-version stamp. Children honor these via
+// the documented MCPHUB_CACHE_DIR / MCPHUB_CREDENTIAL_VERSION environment
+// variables; the values are server-controlled and cannot name another user's
+// directory.
+const CACHE_DIRNAME = 'mcp-cache';
+
+let cacheKeyFingerprintCache: { source: string; value: string } | null = null;
+const cacheKeyFingerprint = async (): Promise<string> => {
+  const key = await encryptionKey(true);
+  const source = key.toString('base64');
+  if (cacheKeyFingerprintCache?.source !== source) {
+    cacheKeyFingerprintCache = {
+      source,
+      value: createHash('sha256').update(key).digest('hex').slice(0, 16),
+    };
+  }
+  return cacheKeyFingerprintCache.value;
+};
+
+/** Stable directory name for one principal: keyed by a server-local secret, never a raw username. */
+const ownerCacheHash = async (username: string): Promise<string> =>
+  createHash('sha256')
+    .update(`mcp-cache:v1:${await cacheKeyFingerprint()}:${username}`)
+    .digest('hex')
+    .slice(0, 24);
+
+const cacheRoot = (): string => path.join(path.dirname(getSettingsPath()), CACHE_DIRNAME);
+
+const principalCacheDirPath = async (serverName: string, username: string): Promise<string> =>
+  path.join(
+    cacheRoot(),
+    await ownerCacheHash(username),
+    serverName.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'server',
+  );
+
+/** Creates (0700) and returns the private cache directory for one principal and server. */
+export const principalCacheDir = async (serverName: string, username: string): Promise<string> => {
+  const dir = await principalCacheDirPath(serverName, username);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return dir;
+};
+
+/** Short fingerprint of a credential binding revision; children drop caches when it changes. */
+export const principalCacheVersion = (revision: string): string =>
+  createHash('sha256').update(`cache-version:v1:${revision}`).digest('hex').slice(0, 16);
+
+/** Removes one principal's cache directory (e.g. after a binding delete). */
+export const removePrincipalCacheDir = async (
+  serverName: string,
+  username: string,
+): Promise<void> => {
+  fs.rmSync(await principalCacheDirPath(serverName, username), { recursive: true, force: true });
+};
 
 export const encryptCredentialValues = async (
   serverName: string,
@@ -276,7 +335,21 @@ export const deleteCredentialBindings = async (filter: {
   serverName?: string;
   username?: string;
 }): Promise<void> => {
-  await getCredentialBindingDao().delete(filter);
+  // Remove the affected principals' cache directories: without a binding the
+  // runtime can never start again, so leftover session files serve no purpose.
+  // A username-only filter cannot enumerate servers via the DAO and is left as
+  // a harmless orphan (contents are 0600/0700 and keyed by credential version).
+  const dao = getCredentialBindingDao();
+  const usernames =
+    filter.serverName && !filter.username ? await dao.listUsernames(filter.serverName) : [];
+  await dao.delete(filter);
+  const targets: Array<{ serverName: string; username: string }> = [];
+  if (filter.serverName && filter.username) {
+    targets.push({ serverName: filter.serverName, username: filter.username });
+  } else if (filter.serverName) {
+    for (const username of usernames) targets.push({ serverName: filter.serverName, username });
+  }
+  await Promise.all(targets.map(({ serverName, username }) => removePrincipalCacheDir(serverName, username)));
   await runAfterTransactionCommit(() => {
     credentialBindingEvents.emit('invalidate', filter);
   });
@@ -358,6 +431,18 @@ export const resolveCredentialBinding = async (
     resolved[slot.target]![slot.name] = applyCredentialPrefix(slot, value);
   }
   argumentCredentialBindings.set(resolved, argumentValues);
+  // Reserved runtime environment for stdio children: a private state directory
+  // and the credential version, so per-user session caches never collide and
+  // stale caches are dropped when credentials change. Set after slot binding so
+  // no credential slot can inject or override these names.
+  if (config.type === 'stdio') {
+    resolved.env = {
+      ...resolved.env,
+      MCP_HUB_MODE: 'true',
+      MCPHUB_CACHE_DIR: await principalCacheDir(serverName, username),
+      MCPHUB_CREDENTIAL_VERSION: principalCacheVersion(binding.encryptedValues),
+    };
+  }
   // Caller-supplied passthrough headers must never override a bound slot.
   const boundHeaders = new Set(
     slots.filter((slot) => slot.target === 'headers').map((slot) => slot.name.toLowerCase()),

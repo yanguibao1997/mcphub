@@ -73,6 +73,8 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
+      // 监听所有网卡（默认只绑 localhost，同事无法从局域网访问 5173）
+      host: true,
       proxy: createDevProxyConfig(env.BASE_PATH, `http://localhost:${process.env.PORT || 3000}`),
     },
   };

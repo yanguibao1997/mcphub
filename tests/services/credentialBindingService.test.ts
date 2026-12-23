@@ -835,3 +835,68 @@ test('suspends file bindings during a destination change and restores the origin
   expect(await dao.get('shared', 'alice')).toEqual(original);
   expect(await dao.get('other', 'bob')).not.toBeNull();
 });
+
+describe('per-principal cache directory injection', () => {
+  test('injects private state env for stdio children and drops it on delete', async () => {
+    await saveCredentialBinding('shared', 'alice', stdio, { 'env.PERSONAL_KEY': 'first' });
+    const resolved = await resolveCredentialBinding('shared', 'alice', stdio);
+    expect(resolved.config.env?.MCP_HUB_MODE).toBe('true');
+    const cacheDir = resolved.config.env?.MCPHUB_CACHE_DIR ?? '';
+    expect(cacheDir).toContain('mcp-cache');
+    expect(cacheDir.startsWith(path.dirname(process.env.MCPHUB_SETTING_PATH!))).toBe(true);
+    expect(resolved.config.env?.MCPHUB_CREDENTIAL_VERSION).toMatch(/^[0-9a-f]{16}$/);
+    if (process.platform !== 'win32') {
+      expect(fs.statSync(cacheDir).mode & 0o777).toBe(0o700);
+    }
+    // A credential slot must not be able to spoof the reserved runtime names.
+    const spoofing: ServerConfig = {
+      ...stdio,
+      credentialTemplate: [{ target: 'env', name: 'MCPHUB_CACHE_DIR', label: 'Cache dir' }],
+    };
+    await saveCredentialBinding('spoof', 'alice', spoofing, { 'env.MCPHUB_CACHE_DIR': '/tmp/evil' });
+    const spoofed = await resolveCredentialBinding('spoof', 'alice', spoofing);
+    expect(spoofed.config.env?.MCPHUB_CACHE_DIR).not.toBe('/tmp/evil');
+    expect(spoofed.config.env?.MCPHUB_CACHE_DIR).toContain('mcp-cache');
+    // Re-saving rotates the version so children drop stale session caches.
+    await saveCredentialBinding('shared', 'alice', stdio, { 'env.PERSONAL_KEY': 'second' });
+    const rotated = await resolveCredentialBinding('shared', 'alice', stdio);
+    expect(rotated.config.env?.MCPHUB_CREDENTIAL_VERSION).not.toBe(
+      resolved.config.env?.MCPHUB_CREDENTIAL_VERSION,
+    );
+    // HTTP servers are proxied, not spawned: no cache injection.
+    const http: ServerConfig = {
+      type: 'streamable-http',
+      url: 'https://example.com/mcp',
+      owner: 'admin',
+      visibility: 'public',
+      headers: { 'X-API-Key': '' },
+      credentialTemplate: [{ target: 'headers', name: 'X-API-Key', label: 'API key' }],
+    };
+    await saveCredentialBinding('http-shared', 'alice', http, { 'headers.X-API-Key': 'k' });
+    const httpResolved = await resolveCredentialBinding('http-shared', 'alice', http);
+    expect(httpResolved.config.env?.MCPHUB_CACHE_DIR).toBeUndefined();
+    // Deleting the binding removes the principal's cache directory.
+    await deleteCredentialBindings({ serverName: 'shared', username: 'alice' });
+    expect(fs.existsSync(cacheDir)).toBe(false);
+  });
+
+  test('separates cache directories per user and server', async () => {
+    await saveCredentialBinding('shared', 'alice', stdio, { 'env.PERSONAL_KEY': 'a' });
+    await saveCredentialBinding('shared', 'bob', stdio, { 'env.PERSONAL_KEY': 'b' });
+    const alice = await resolveCredentialBinding('shared', 'alice', stdio);
+    const bob = await resolveCredentialBinding('shared', 'bob', stdio);
+    expect(alice.config.env?.MCPHUB_CACHE_DIR).not.toBe(bob.config.env?.MCPHUB_CACHE_DIR);
+    const other: ServerConfig = {
+      ...stdio,
+      credentialTemplate: [{ target: 'env', name: 'OTHER_KEY' }],
+    };
+    await saveCredentialBinding('other', 'alice', other, { 'env.OTHER_KEY': 'o' });
+    const otherResolved = await resolveCredentialBinding('other', 'alice', other);
+    expect(otherResolved.config.env?.MCPHUB_CACHE_DIR).not.toBe(alice.config.env?.MCPHUB_CACHE_DIR);
+    // A server-wide delete clears every principal's directory for that server only.
+    await deleteCredentialBindings({ serverName: 'shared' });
+    expect(fs.existsSync(alice.config.env?.MCPHUB_CACHE_DIR ?? '')).toBe(false);
+    expect(fs.existsSync(bob.config.env?.MCPHUB_CACHE_DIR ?? '')).toBe(false);
+    expect(fs.existsSync(otherResolved.config.env?.MCPHUB_CACHE_DIR ?? '')).toBe(true);
+  });
+});
