@@ -103,6 +103,27 @@ systemctl --user restart mcphub
   历史坑：仓库根曾躺着一个上游示例 `mcp_settings.json`（amap/slack、0 个 key）抢先被读，
   造成全部 Bearer 401。已备份至 `mcp_settings.json.bak.stale-20261223`。
 
+### 数据库模式（2026-12-24 起生产已启用）
+
+生产已切到 PostgreSQL（本机 16.4，`127.0.0.1:5432`，库名/角色名均为 `mcphub`）。
+开关在 `~/.config/mcphub/mcphub.env`（0600）：`USE_DB=true` + `DB_URL=postgresql://…`。
+
+- 首启自动把 `mcp_settings.json` 全量迁入（5 用户/7 服务器/2 分组/16 绑定/4 bearerKey 实测对账无误），
+  之后**以库为准**，UI 改配置写数据库；JSON 三件套退化为遗留文件（未删除，用于回档）。
+- **回档方式**：注释掉 `USE_DB`/`DB_URL` 两行 + `systemctl --user restart mcphub`，即回到文件模式
+  （回档期间 UI 的变更会留在库里，文件不含它们）。
+- 迁移日志：`Imported 16 personal credential binding(s)… Source credential files were retained`。
+  **凭据加密主密钥仍在库外**（`mcp_settings.json.credentials.key`）——丢了它库里密文一样解不开，
+  备份时它和 `mcphub.env`（JWT_SECRET+DB_URL）是最关键两件，备份目录 `~/.config/mcphub/backup/`。
+- pgvector 未装：智能路由/向量检索相关表建不出来（启动只 warn 不阻断）；要启用需
+  `sudo apt install postgresql-16-pgvector` 后重启服务。
+- **智能路由已显式关闭**（env `SMART_ROUTING_ENABLED=false`，同在 `mcphub.env`）：切库后
+  embedding 调度器被激活，而库里的 `smartRouting.enabled=true` 指向中转站上不存在的
+  `glm-5.3-flash`（404 model_not_found）+ 无 vector 表 → 每个服务器反复报
+  「Embedding synchronization failed」。env 优先级最高；日后要用智能路由：装 pgvector +
+  在设置页换可用的 embedding 模型 + 去掉这行 env。
+- 库连接参数可调项（连接池/超时/健康检查）见 `src/db/connection.ts` `CONNECTION_CONFIG`（`DB_*` 环境变量）。
+
 ### Git 安全约定
 
 - 上游仓库把 `mcp_settings.json` 当**示例文件**跟踪；本分支已将其 `git rm --cached`
