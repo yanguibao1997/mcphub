@@ -89,12 +89,15 @@ systemctl --user restart mcphub
 
 ```
 ~/data/study_home/mcphub/
-├── mcp_settings.json                     # 生产主配置：用户/服务/bearerKeys/systemConfig
-├── mcp_settings.json.credentials.json    # 凭据绑定密文（AES-GCM）
-├── mcp_settings.json.credentials.key     # 凭据加密主密钥（0600，丢失则已绑凭据解不开）
-├── mcp_settings.json.bearer-key-usage.json  # 运行时生成
+├── mcp_settings.json                     # 遗留快照：用户/服务/bearerKeys/systemConfig（库模式只读不写）
+├── mcp_settings.json.credentials.json    # 凭据绑定密文快照（AES-GCM；现役在库 credential_bindings 表）
+├── mcp_settings.json.bearer-key-usage.json  # 文件模式运行时产物（库模式已退役）
 └── data/mcp_settings.dev.json(+credentials 两件)   # dev 模式独立数据
 ```
+
+**凭据加密主密钥在 `~/.config/mcphub/mcphub.env` 的 `MCPHUB_CREDENTIAL_ENCRYPTION_KEY`**（2026-12-24
+从仓库根 `mcp_settings.json.credentials.key` 迁入 env，env 优先级最高，旧文件已删、备份留存）。
+密钥永不入库（同库存储=拖库即解密）；丢失则全部已绑凭据解不开，库模式还禁止自动补建。
 
 - **两套数据已分叉**：生产读仓库根三件套；dev 由 `scripts/dev-backend.js` 注入
   `MCPHUB_SETTING_PATH=data/mcp_settings.dev.json`。在管理界面改配置，改的是生产那份。
@@ -113,7 +116,7 @@ systemctl --user restart mcphub
 - **回档方式**：注释掉 `USE_DB`/`DB_URL` 两行 + `systemctl --user restart mcphub`，即回到文件模式
   （回档期间 UI 的变更会留在库里，文件不含它们）。
 - 迁移日志：`Imported 16 personal credential binding(s)… Source credential files were retained`。
-  **凭据加密主密钥仍在库外**（`mcp_settings.json.credentials.key`）——丢了它库里密文一样解不开，
+  **凭据加密主密钥仍在库外**（`mcphub.env` 的 `MCPHUB_CREDENTIAL_ENCRYPTION_KEY`）——丢了它库里密文一样解不开，
   备份时它和 `mcphub.env`（JWT_SECRET+DB_URL）是最关键两件，备份目录 `~/.config/mcphub/backup/`。
 - pgvector 未装：智能路由/向量检索相关表建不出来（启动只 warn 不阻断）；要启用需
   `sudo apt install postgresql-16-pgvector` 后重启服务。
@@ -131,8 +134,8 @@ systemctl --user restart mcphub
   `/mcp_settings.json.*.tmp`、`/mcp_settings.json.bearer-key-usage.json`。
   `*.credentials.json` / `*.credentials.key` 上游已默认忽略。
 - ⚠️ 该文件含用户名、bcrypt 密码哈希、API Key 哈希——**任何情况下不要把它推回 git**。
-  如需向上游贡献代码，先 `git checkout HEAD -- mcp_settings.json.bak.stale-20261223`
-  的思路恢复示例文件再提交（生产文件留在磁盘即可）。
+  如需向上游贡献代码，用 `git show HEAD:mcp_settings.json` 取出上游示例内容覆盖本地文件再提交
+  （提交后记得还原本地生产文件，或干脆不碰这个文件）。
 
 ## 5. 自研 MCP 一览
 
@@ -212,7 +215,7 @@ isCoverage 请求切换 baseURL；SPA 用 `x-access-token`+`authtoken` 双 heade
 | Bearer 全部 401，日志出现 amap/slack 等示例服务 | 根目录 `mcp_settings.json` 被示例文件顶替 | 核对仓库根三件套；见 §4 |
 | MCP 服务 spawn npx ENOENT | systemd 环境 PATH 缺 nvm | unit 中 `Environment=PATH=…`（见 §2），重启服务 |
 | 重启后全员掉登录 | JWT_SECRET 未固定 | `~/.config/mcphub/mcphub.env` 设置固定值 |
-| 已绑凭据解不开 | `.credentials.key` 丢失/不一致 | 从备份恢复同名文件到仓库根 |
+| 已绑凭据解不开 | `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` 丢失/不一致 | 从备份恢复（`~/.config/mcphub/backup/` 有旧文件版，或把值写回 `mcphub.env`） |
 | 已绑凭据修改后不生效 | MCP 子进程缓存旧凭据 | Hub 会在重新保存绑定时失效缓存；仍异常则重启 Hub |
 | 5173 打不开 | dev 栈未启动（生产部署会停掉它） | `systemctl --user stop mcphub && pnpm dev` |
 | 服务没随开机启动 | linger 未开 | `sudo loginctl enable-linger yanguibao` |
