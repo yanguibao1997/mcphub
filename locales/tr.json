@@ -2140,6 +2140,32 @@
     "totalFootprint": "Bağlam ayak izi"
   },
   "credentials": {
+  "feishuLogin": {
+    "button": "Feishu QR authorization",
+    "title": "Feishu QR authorization",
+    "description": "Starts a one-time headless browser on the server, opens the coverage platform login page and shows its QR code here. Scan it with the Feishu mobile app; the token is validated and saved as your personal credential automatically.",
+    "qrAlt": "Feishu login QR code",
+    "identity": "Authorized as {{name}}{{code}}",
+    "doneToast": "Feishu authorization complete, credentials saved",
+    "failedToast": "Feishu authorization failed",
+    "cancel": "Cancel",
+    "close": "Close",
+    "lost": "Authorization session not found or expired; please start again",
+    "phase": {
+      "starting": "Starting the authorization browser…",
+      "opening": "Opening the coverage platform login page…",
+      "authorizing": "Clicked Feishu login, waiting for the Feishu page…",
+      "qr": "Scan the QR code with the Feishu mobile app (it refreshes automatically)",
+      "confirming": "QR scanned, confirming the authorization automatically…",
+      "exchanging": "Authorized, retrieving the platform token…",
+      "validating": "Validating the token…",
+      "saving": "Saving to your personal credentials…",
+      "done": "Authorization complete",
+      "cancelled": "Cancelled",
+      "timeout": "Timed out waiting for the QR scan; please retry",
+      "error": "Authorization failed"
+    }
+  },
     "title": "Kimlik Bilgileri",
     "missing": "{{serverName}} için kişisel kimlik bilgileri gerekli. Pano → Kimlik Bilgileri bölümünde gerekli tüm alanları bağlayın.",
     "description": "Paylaşılan sunuculara kendi kimlik bilgilerinizi bağlayın. Her istek, çağrıyı yapan kullanıcının bilgilerini kullanır.",

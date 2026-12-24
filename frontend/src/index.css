@@ -7,6 +7,12 @@
   [role='button']:not(:disabled) {
     cursor: pointer;
   }
+
+  /* Restore the UA sheet's modal-dialog centering: Tailwind v4 preflight zeroes
+     margins via `*`, which beats the UA rule `dialog:modal { margin: auto }`. */
+  dialog {
+    margin: auto;
+  }
 }
 
 /* ----- redesign tokens (hairline borders, Linear-style density) ----- */

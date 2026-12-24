@@ -59,3 +59,10 @@ temp-test-config/
 
 # Local GitHub coordinator state (never commit)
 .agents/state/
+
+# 运维数据：生产配置不进 git（上游跟踪的是示例文件，见 docs/deployment.zh-CN.md）
+/mcp_settings.json
+/mcp_settings.json.bak*
+/mcp_settings.json.*.tmp
+/mcp_settings.json.bearer-key-usage.json
+/mcp-cache/

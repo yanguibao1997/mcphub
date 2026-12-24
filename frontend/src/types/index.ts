@@ -221,6 +221,31 @@ export interface MyCredentialBinding {
   configuredSlots: string[];
   valuePreviews?: Record<string, string>;
   updatedAt: string | null;
+  feishuLogin?: boolean;
+}
+
+export type FeishuLoginPhase =
+  | 'starting'
+  | 'opening'
+  | 'authorizing'
+  | 'qr'
+  | 'confirming'
+  | 'exchanging'
+  | 'validating'
+  | 'saving'
+  | 'done'
+  | 'error'
+  | 'cancelled'
+  | 'timeout';
+
+export interface FeishuLoginStatus {
+  phase: FeishuLoginPhase;
+  message: string;
+  qrImage?: string | null;
+  identity?: { userName?: string; userCode?: string } | null;
+  error?: string;
+  startedAt?: string;
+  updatedAt?: string;
 }
 
 // Server config types

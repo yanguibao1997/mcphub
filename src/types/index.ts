@@ -1388,3 +1388,33 @@ export interface IAuditPage {
   hasMore: boolean;
   nextCursor: string | null;
 }
+
+export type FeishuLoginPhase =
+  | 'idle'
+  | 'starting'
+  | 'opening'
+  | 'authorizing'
+  | 'qr'
+  | 'confirming'
+  | 'exchanging'
+  | 'validating'
+  | 'saving'
+  | 'done'
+  | 'error'
+  | 'cancelled'
+  | 'timeout';
+
+export interface FeishuLoginIdentity {
+  userName?: string;
+  userCode?: string;
+}
+
+export interface FeishuLoginStatus {
+  phase: FeishuLoginPhase;
+  message: string;
+  qrImage?: string | null;
+  identity?: FeishuLoginIdentity | null;
+  error?: string;
+  startedAt?: string;
+  updatedAt?: string;
+}

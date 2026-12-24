@@ -6,6 +6,7 @@ import { getCredentialCopySources } from '../utils/credentialCopySources';
 import { useAuth } from '../contexts/AuthContext';
 import type { User, MyCredentialBinding } from '../types';
 import { apiDelete, apiGet, apiPost, apiPut, type ApiResponse } from '../utils/fetchInterceptor';
+import FeishuLoginDialog from '../components/FeishuLoginDialog';
 import { Select } from '../components/ui/Select';
 
 const CredentialForm = ({
@@ -27,6 +28,7 @@ const CredentialForm = ({
   const [sourceServer, setSourceServer] = useState('');
   const [overwrite, setOverwrite] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [feishuOpen, setFeishuOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error: boolean }>();
   const sources = getCredentialCopySources(binding, bindings);
   const selectedSource = sources.find(({ source }) => source.serverName === sourceServer);
@@ -126,6 +128,11 @@ const CredentialForm = ({
           <button type="button" className="hub-btn primary" onClick={() => changeMode('edit')}>
             {t(hasBinding ? 'credentials.update' : 'credentials.configure')}
           </button>
+          {binding.feishuLogin && (
+            <button type="button" className="hub-btn" onClick={() => setFeishuOpen(true)}>
+              {t('credentials.feishuLogin.button')}
+            </button>
+          )}
           <button type="button" className="hub-btn" onClick={() => changeMode('copy')}>
             {t('credentials.copyFrom')}
           </button>
@@ -328,6 +335,14 @@ const CredentialForm = ({
         >
           {feedback.message}
         </p>
+      )}
+      {feishuOpen && (
+        <FeishuLoginDialog
+          baseUrl={baseUrl}
+          serverName={binding.serverName}
+          onClose={() => setFeishuOpen(false)}
+          onSuccess={onChange}
+        />
       )}
     </section>
   );

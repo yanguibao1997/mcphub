@@ -15,6 +15,10 @@ import {
   hasCredentialTemplate,
   validateCredentialTemplate,
 } from '../utils/credentialTemplate.js';
+import {
+  isFeishuLoginSupported,
+  warmUpFeishuLoginPage,
+} from '../services/feishuLoginService.js';
 
 // Principal is supplied exclusively by dashboard authentication, never the URL/body.
 const principal = (req: Request) => (req as Request & { user?: RequestPrincipal }).user;
@@ -58,11 +62,17 @@ const listCredentials = async (req: Request, res: Response, managed: boolean): P
         hasCredentialTemplate(server) && authorizationService.can('server.discover', server, user),
     );
     const data = await Promise.all(
-      servers.map(async (server) => ({
-        serverName: server.name,
-        credentialTemplate: validateCredentialTemplate(server),
-        ...(await getCredentialBindingStatus(server.name, user.username, server, true)),
-      })),
+      servers.map(async (server) => {
+        // Viewing the credentials page is a strong signal the user will click
+        // the Feishu login button — warm the browser page for them.
+        if (isFeishuLoginSupported(server.name)) void warmUpFeishuLoginPage();
+        return {
+          serverName: server.name,
+          credentialTemplate: validateCredentialTemplate(server),
+          feishuLogin: isFeishuLoginSupported(server.name),
+          ...(await getCredentialBindingStatus(server.name, user.username, server, true)),
+        };
+      }),
     );
     res.json({ success: true, data });
   } catch (error) {

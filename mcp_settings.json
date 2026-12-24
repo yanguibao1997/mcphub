@@ -1,43 +1,237 @@
 {
   "mcpServers": {
-    "amap": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@amap/amap-maps-mcp-server"
+    "ylops-mcp": {
+      "enabled": true,
+      "owner": "admin",
+      "type": "stdio",
+      "tags": [
+        "运维平台"
       ],
-      "env": {
-        "AMAP_MAPS_API_KEY": "your-api-key"
-      }
-    },
-    "playwright": {
-      "command": "npx",
+      "options": {
+        "timeout": 60000,
+        "resetTimeoutOnProgress": true
+      },
+      "visibility": "public",
+      "command": "/home/yanguibao/.config/nvm/versions/node/v24.13.0/bin/node",
       "args": [
-        "@playwright/mcp@latest",
-        "--headless"
-      ]
-    },
-    "fetch": {
-      "command": "uvx",
-      "args": [
-        "mcp-server-fetch"
-      ]
-    },
-    "slack": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-slack"
+        "/home/yanguibao/data/soft/yl-jis-ai-summary/mcp/ylops-mcp/dist/index.js"
       ],
-      "env": {
-        "SLACK_BOT_TOKEN": "your-bot-token",
-        "SLACK_TEAM_ID": "your-team-id"
-      }
+      "requiresStdioOwnerGrant": false,
+      "id": "059fcd99-c82b-49e6-b0a4-35f12e4b0d68",
+      "credentialTemplate": [
+        {
+          "target": "env",
+          "name": "YLOPS_USERNAME",
+          "label": "用户名"
+        },
+        {
+          "target": "env",
+          "name": "YLOPS_PASSWORD",
+          "label": "密码"
+        },
+        {
+          "target": "env",
+          "name": "YLOPS_TOTP_SECRET",
+          "label": "密钥"
+        }
+      ],
+      "idleTimeoutMs": 300000,
+      "visibleValues": {}
+    },
+    "walkin-mcp": {
+      "enabled": true,
+      "owner": "admin",
+      "type": "stdio",
+      "tags": [
+        "walkin平台"
+      ],
+      "options": {
+        "timeout": 60000,
+        "resetTimeoutOnProgress": true
+      },
+      "visibility": "public",
+      "command": "/home/yanguibao/.config/nvm/versions/node/v24.13.0/bin/node",
+      "args": [
+        "/home/yanguibao/data/soft/yl-jis-ai-summary/mcp/walkin-mcp/dist/index.js"
+      ],
+      "requiresStdioOwnerGrant": false,
+      "id": "d0028740-ce66-4ebe-bd4d-e1af9e3fed94",
+      "credentialTemplate": [
+        {
+          "target": "env",
+          "name": "WALKIN_USERNAME",
+          "label": "用户名"
+        },
+        {
+          "target": "env",
+          "name": "WALKIN_PASSWORD",
+          "label": "密码"
+        },
+        {
+          "target": "env",
+          "name": "WALKIN_AUTH_TYPE",
+          "label": "认证类型（LDAP 或 LOCAL）"
+        }
+      ],
+      "idleTimeoutMs": 300000,
+      "visibleValues": {}
+    },
+    "dbops-mcp": {
+      "enabled": true,
+      "owner": "admin",
+      "type": "stdio",
+      "options": {
+        "timeout": 60000,
+        "resetTimeoutOnProgress": true
+      },
+      "visibility": "public",
+      "command": "/home/yanguibao/.config/nvm/versions/node/v24.13.0/bin/node",
+      "args": [
+        "/home/yanguibao/data/soft/yl-jis-ai-summary/mcp/dbops-mcp/dist/index.js"
+      ],
+      "requiresStdioOwnerGrant": false,
+      "id": "3841e656-fab3-424d-8e78-83e036d55f47",
+      "credentialTemplate": [
+        {
+          "target": "env",
+          "name": "DBOPS_USERNAME",
+          "label": "用户名"
+        },
+        {
+          "target": "env",
+          "name": "DBOPS_PASSWORD",
+          "label": "密码"
+        },
+        {
+          "target": "env",
+          "name": "DBOPS_TOTP_SECRET",
+          "label": "密钥"
+        },
+        {
+          "target": "env",
+          "name": "DBOPS_LOGIN_TYPE",
+          "label": "登录类型（0=LDAP，1=普通用户）"
+        }
+      ],
+      "idleTimeoutMs": 300000,
+      "visibleValues": {}
+    },
+    "coverage-flow": {
+      "enabled": true,
+      "owner": "admin",
+      "type": "stdio",
+      "options": {
+        "timeout": 60000,
+        "resetTimeoutOnProgress": true
+      },
+      "visibility": "public",
+      "command": "/home/yanguibao/.config/nvm/versions/node/v24.13.0/bin/node",
+      "args": [
+        "/home/yanguibao/data/soft/yl-jis-ai-summary/mcp/coverage-flow/server.mjs"
+      ],
+      "requiresStdioOwnerGrant": false,
+      "id": "0436045f-f66a-453b-b6c8-18d647ae5c7d",
+      "credentialTemplate": [
+        {
+          "target": "env",
+          "name": "COVERAGE_FLOW_TOKEN",
+          "label": "平台 Token"
+        }
+      ],
+      "idleTimeoutMs": 300000,
+      "visibleValues": {}
+    },
+    "archery-mcp": {
+      "enabled": true,
+      "owner": "admin",
+      "type": "stdio",
+      "options": {
+        "timeout": 60000,
+        "resetTimeoutOnProgress": true
+      },
+      "visibility": "public",
+      "command": "/home/yanguibao/.config/nvm/versions/node/v24.13.0/bin/node",
+      "args": [
+        "/home/yanguibao/data/soft/yl-jis-ai-summary/mcp/archery-mcp/dist/index.js"
+      ],
+      "requiresStdioOwnerGrant": false,
+      "id": "547048b9-a473-4d8e-b623-7eb2ca62c36e",
+      "credentialTemplate": [
+        {
+          "target": "env",
+          "name": "ARCHERY_USERNAME",
+          "label": "用户名"
+        },
+        {
+          "target": "env",
+          "name": "ARCHERY_PASSWORD",
+          "label": "密码"
+        },
+        {
+          "target": "env",
+          "name": "ARCHERY_TOTP_SECRET",
+          "label": "密钥"
+        }
+      ],
+      "idleTimeoutMs": 300000,
+      "visibleValues": {}
+    },
+    "dbx-mcp-yanguibao": {
+      "enabled": true,
+      "owner": "yanguibao",
+      "type": "stdio",
+      "options": {
+        "timeout": 60000,
+        "resetTimeoutOnProgress": true
+      },
+      "visibility": "group",
+      "command": "/home/yanguibao/.dbx/bin/dbx-mcp",
+      "sharedWithUsers": [
+        "weiyong",
+        "wangsiyue"
+      ],
+      "requiresStdioOwnerGrant": false,
+      "id": "195b794b-6033-437f-8a1e-813ae64a63f1",
+      "visibleValues": {}
     }
   },
-  "users": [],
+  "users": [
+    {
+      "username": "admin",
+      "password": "$2b$10$fI62F7psjrgzfNZpMIa7vOaal4FUcWY3uE12Ayp1UiTCUZKs07UmW",
+      "isAdmin": true,
+      "allowStdioInstall": false,
+      "disabled": false,
+      "suspendedAt": "2026-12-23T07:46:08.702Z"
+    },
+    {
+      "username": "weiyong",
+      "password": "$2b$10$yTqGOx3RaRK3je9xouEx.emqsuLXmSbQZ7waRxrtmZl8gRmMkMg16",
+      "isAdmin": false,
+      "allowStdioInstall": false,
+      "disabled": false,
+      "email": "weiyong@jtexpress.com"
+    },
+    {
+      "username": "yanguibao",
+      "password": "$2b$10$q1vhUg7jglHUsopG5Pjy0eQRmU2isqgIZYnqf/VlAYn9oEn9u1.yW",
+      "isAdmin": true,
+      "allowStdioInstall": false,
+      "disabled": false,
+      "email": "yanguibao@jtexpress.com",
+      "userGroups": []
+    },
+    {
+      "username": "wangsiyue",
+      "password": "$2b$10$5rju.uL44DppxPmF04xWNuwi1181UcCYJ0Czx.mkuBvVCrfrF68We",
+      "isAdmin": false,
+      "allowStdioInstall": false,
+      "disabled": false,
+      "email": "evan.wang1@jtexpress.com"
+    }
+  ],
   "systemConfig": {
-    "dashboardName": "",
+    "dashboardName": "阿宝-MCP",
     "toolPolicies": [],
     "auth": {
       "betterAuth": {
@@ -70,9 +264,150 @@
         "requiresAuthentication": false,
         "clientTtl": 2592000
       }
-    }
+    },
+    "routing": {
+      "enableGlobalRoute": true,
+      "enableGroupNameRoute": true,
+      "enableBearerAuth": true,
+      "bearerAuthKey": "",
+      "bearerAuthHeaderName": "Authorization",
+      "jsonBodyLimit": "1mb",
+      "skipAuth": false
+    },
+    "install": {
+      "pythonIndexUrl": "",
+      "npmRegistry": "",
+      "baseUrl": ""
+    },
+    "smartRouting": {
+      "enabled": false,
+      "dbUrl": "",
+      "embeddingProvider": "openai",
+      "llmProviderBaseUrl": "",
+      "llmProviderApiKey": "",
+      "embeddingModel": "",
+      "azureOpenaiEndpoint": "",
+      "azureOpenaiApiKey": "",
+      "azureOpenaiApiVersion": "",
+      "azureOpenaiEmbeddingDeployment": ""
+    },
+    "toolResultCompression": {
+      "enabled": false,
+      "minTokens": 2000,
+      "maxOutputTokens": 1200,
+      "strategy": "auto",
+      "binaryPayloadMaxTokens": 25000,
+      "excludedServers": []
+    },
+    "normalizeToolNames": true
   },
-  "bearerKeys": [],
+  "bearerKeys": [
+    {
+      "id": "9a26a11f-e6a7-442a-9d59-019af8ccdfb9",
+      "name": "weiyong",
+      "enabled": true,
+      "kind": "user",
+      "owner": "weiyong",
+      "accessType": "all",
+      "allowedGroups": [],
+      "allowedServers": [],
+      "excludedGroups": [],
+      "excludedServers": [],
+      "tokenHash": "129046fbd59b03133ca0db75a04a8faefb895f6f179ebd05a9d038b9d94280b1",
+      "tokenPrefix": "mcphub_d61a7"
+    },
+    {
+      "id": "8aa7f57d-1fa5-42fb-b35f-eef91cc785dd",
+      "name": "yanguibao",
+      "enabled": true,
+      "kind": "user",
+      "owner": "yanguibao",
+      "accessType": "all",
+      "allowedGroups": [],
+      "allowedServers": [],
+      "excludedGroups": [],
+      "excludedServers": [],
+      "tokenHash": "c6d767421cb0378bea74de6d4a6f6f88bd453aaeb6bec1f997f373b770c47791",
+      "tokenPrefix": "mcphub_df074"
+    },
+    {
+      "id": "b0549503-c78e-48ff-ac1f-e654fd3948ff",
+      "name": "wangsiyue",
+      "enabled": true,
+      "kind": "user",
+      "owner": "wangsiyue",
+      "accessType": "all",
+      "allowedGroups": [],
+      "allowedServers": [],
+      "excludedGroups": [],
+      "excludedServers": [],
+      "tokenHash": "fe8e842307f630957a87cd03ff835b52f1d728e43ef3af6247fc01771876a912",
+      "tokenPrefix": "mcphub_b2f36"
+    }
+  ],
   "prompts": [],
-  "resources": []
+  "resources": [],
+  "userGroupMemberships": [],
+  "groups": [
+    {
+      "id": "2263ece6-0cd3-4505-8267-bd0fa64abc88",
+      "owner": "yanguibao",
+      "name": "开发组",
+      "description": "",
+      "skillsDelivery": "native",
+      "servers": [
+        {
+          "name": "ylops-mcp",
+          "tools": "all",
+          "prompts": "all",
+          "resources": "all"
+        },
+        {
+          "name": "walkin-mcp",
+          "tools": "all",
+          "prompts": "all",
+          "resources": "all"
+        },
+        {
+          "name": "dbops-mcp",
+          "tools": "all",
+          "prompts": "all",
+          "resources": "all"
+        },
+        {
+          "name": "coverage-flow",
+          "tools": "all",
+          "prompts": "all",
+          "resources": "all"
+        },
+        {
+          "name": "archery-mcp",
+          "tools": "all",
+          "prompts": "all",
+          "resources": "all"
+        }
+      ],
+      "visibility": "group",
+      "sharedWithUsers": [],
+      "sharedWithUserGroups": []
+    },
+    {
+      "id": "d2697d3a-f8b6-497f-9e9e-14fe44cd204a",
+      "owner": "yanguibao",
+      "name": "DBX组",
+      "description": "",
+      "skillsDelivery": "native",
+      "servers": [
+        {
+          "name": "dbx-mcp-yanguibao",
+          "tools": "all",
+          "prompts": "all",
+          "resources": "all"
+        }
+      ],
+      "visibility": "private",
+      "sharedWithUsers": [],
+      "sharedWithUserGroups": []
+    }
+  ]
 }

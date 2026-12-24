@@ -2142,6 +2142,32 @@
     "totalFootprint": "上下文占用"
   },
   "credentials": {
+  "feishuLogin": {
+    "button": "飞书扫码授权",
+    "title": "飞书扫码授权",
+    "description": "在服务器上启动一次性无头浏览器，打开覆盖率平台登录页并把二维码显示在这里。用手机飞书 App 扫码即可完成授权，token 校验通过后自动保存为你自己的凭据。",
+    "qrAlt": "飞书登录二维码",
+    "identity": "授权身份：{{name}}{{code}}",
+    "doneToast": "飞书授权完成，凭据已保存",
+    "failedToast": "飞书授权失败",
+    "cancel": "取消",
+    "close": "关闭",
+    "lost": "授权会话不存在或已失效，请重新发起",
+    "phase": {
+      "starting": "正在启动授权浏览器…",
+      "opening": "正在打开覆盖率平台登录页…",
+      "authorizing": "已点击「飞书一键登录」，等待飞书页面…",
+      "qr": "请用手机飞书 App 扫描二维码（二维码会自动刷新）",
+      "confirming": "已扫码，正在自动确认授权…",
+      "exchanging": "授权成功，正在获取平台 token…",
+      "validating": "正在校验 token…",
+      "saving": "正在保存到你自己的凭据…",
+      "done": "授权完成",
+      "cancelled": "已取消",
+      "timeout": "等待扫码超时，请重试",
+      "error": "授权失败"
+    }
+  },
     "title": "凭据",
     "missing": "服务器“{{serverName}}”需要个人凭据。请在控制台 → 凭据中绑定所有必需字段。",
     "description": "为共享服务器绑定自己的凭据。每次请求使用当前调用用户的凭据。",

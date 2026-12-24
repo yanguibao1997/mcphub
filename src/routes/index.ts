@@ -28,6 +28,14 @@ import {
   listUserCredentials,
   updateUserCredential,
 } from '../controllers/credentialBindingController.js';
+import {
+  cancelMyFeishuLogin,
+  cancelUserFeishuLogin,
+  getMyFeishuLoginStatus,
+  getUserFeishuLoginStatus,
+  startMyFeishuLogin,
+  startUserFeishuLogin,
+} from '../controllers/feishuLoginController.js';
 import express from 'express';
 import { maxMcpEventBytes } from '../services/mcpEventWebhook.js';
 import { check } from 'express-validator';
@@ -440,9 +448,39 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     copyUserCredential,
   );
   authenticatedRouter.post(
+    '/users/:username/credentials/:name/feishu-login/start',
+    requireManagementPermission('credential.manage'),
+    startUserFeishuLogin,
+  );
+  authenticatedRouter.get(
+    '/users/:username/credentials/:name/feishu-login/status',
+    requireManagementPermission('credential.manage'),
+    getUserFeishuLoginStatus,
+  );
+  authenticatedRouter.post(
+    '/users/:username/credentials/:name/feishu-login/cancel',
+    requireManagementPermission('credential.manage'),
+    cancelUserFeishuLogin,
+  );
+  authenticatedRouter.post(
     '/credentials/:name/copy',
     requireManagementPermission('credential.self.manage'),
     copyMyCredential,
+  );
+  authenticatedRouter.post(
+    '/credentials/:name/feishu-login/start',
+    requireManagementPermission('credential.self.manage'),
+    startMyFeishuLogin,
+  );
+  authenticatedRouter.get(
+    '/credentials/:name/feishu-login/status',
+    requireManagementPermission('credential.self.read'),
+    getMyFeishuLoginStatus,
+  );
+  authenticatedRouter.post(
+    '/credentials/:name/feishu-login/cancel',
+    requireManagementPermission('credential.self.manage'),
+    cancelMyFeishuLogin,
   );
   authenticatedRouter.get(
     '/credentials',
