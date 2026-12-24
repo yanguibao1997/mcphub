@@ -184,14 +184,33 @@
         "timeout": 60000,
         "resetTimeoutOnProgress": true
       },
-      "visibility": "group",
+      "visibility": "public",
       "command": "/home/yanguibao/.dbx/bin/dbx-mcp",
-      "sharedWithUsers": [
-        "weiyong",
-        "wangsiyue"
-      ],
       "requiresStdioOwnerGrant": false,
       "id": "195b794b-6033-437f-8a1e-813ae64a63f1",
+      "visibleValues": {}
+    },
+    "code-reader-mcp": {
+      "enabled": true,
+      "owner": "admin",
+      "type": "stdio",
+      "tags": [
+        "代码阅读"
+      ],
+      "options": {
+        "timeout": 60000,
+        "resetTimeoutOnProgress": true
+      },
+      "visibility": "group",
+      "command": "/home/yanguibao/.config/nvm/versions/node/v24.13.0/bin/node",
+      "args": [
+        "/home/yanguibao/data/soft/yl-jis-ai-summary/mcp/code-reader-mcp/server.mjs"
+      ],
+      "requiresStdioOwnerGrant": false,
+      "id": "f5c9936a-65d7-4ffc-9247-4f3842da35d4",
+      "sharedWithUsers": [
+        "wangsiyue"
+      ],
       "visibleValues": {}
     }
   },
@@ -223,11 +242,20 @@
     },
     {
       "username": "wangsiyue",
-      "password": "$2b$10$5rju.uL44DppxPmF04xWNuwi1181UcCYJ0Czx.mkuBvVCrfrF68We",
+      "password": "$2b$10$l1G1fXHyR0AchZ2Uk5037e1CmxTwg2uNiFKg5L2idBqFHiVLiBf7i",
       "isAdmin": false,
       "allowStdioInstall": false,
       "disabled": false,
-      "email": "evan.wang1@jtexpress.com"
+      "email": "evan.wang1@jtexpress.com",
+      "userGroups": []
+    },
+    {
+      "username": "liupansong",
+      "password": "$2b$10$lWPZNjTXShhcCoh6r1QP5.HN29hImmjJF8xo8Z13xcdjHcNVd0Qjq",
+      "isAdmin": false,
+      "allowStdioInstall": false,
+      "disabled": false,
+      "email": "liupansong@jtexpress.com"
     }
   ],
   "systemConfig": {
@@ -343,6 +371,20 @@
       "excludedServers": [],
       "tokenHash": "fe8e842307f630957a87cd03ff835b52f1d728e43ef3af6247fc01771876a912",
       "tokenPrefix": "mcphub_b2f36"
+    },
+    {
+      "id": "baec5890-f1c9-454e-b40e-cfa1e445c047",
+      "name": "1",
+      "enabled": true,
+      "kind": "user",
+      "owner": "liupansong",
+      "accessType": "all",
+      "allowedGroups": [],
+      "allowedServers": [],
+      "excludedGroups": [],
+      "excludedServers": [],
+      "tokenHash": "0cc87163e68353289460141096d4ca47fec9639b4c12c8af60d370d147259332",
+      "tokenPrefix": "mcphub_6a399"
     }
   ],
   "prompts": [],
