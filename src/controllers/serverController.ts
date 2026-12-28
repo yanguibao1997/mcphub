@@ -93,6 +93,7 @@ import {
 } from '../utils/serverConfigPersistence.js';
 import {
   hasConnectionRelevantChange,
+  toConnectionRelevantConfig,
   type ServerRecord,
 } from '../utils/connectionRelevantConfig.js';
 import {
@@ -1587,12 +1588,20 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    // Compare the destination fields through the same normalization the fast
+    // path uses. A raw comparison would misread database mode, where TypeORM
+    // reads an unset column back as null while the persisted payload (and the
+    // stored normalization) mean "not set" by undefined: every slow-path edit
+    // of a stdio or openapi credential server would then look like a
+    // destination change and wipe every user's binding (undefined !== null).
+    const existingConnConfig = toConnectionRelevantConfig(existingServer);
+    const nextConnConfig = toConnectionRelevantConfig(normalizedConfig);
     const invalidateBindings =
       !isRenaming &&
       existingServer.credentialTemplate?.length &&
-      (normalizedConfig.url !== existingServer.url ||
-        normalizedConfig.openapi?.url !== existingServer.openapi?.url ||
-        normalizedConfig.type !== existingServer.type ||
+      (nextConnConfig.url !== existingConnConfig.url ||
+        nextConnConfig.openapi?.url !== existingConnConfig.openapi?.url ||
+        nextConnConfig.type !== existingConnConfig.type ||
         !isDeepStrictEqual(normalizedConfig.credentialTemplate, existingServer.credentialTemplate));
 
     // File mode must hide bindings before publishing a new destination. Restore

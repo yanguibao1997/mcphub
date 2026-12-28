@@ -74,9 +74,15 @@ const mockDisconnectUpstreamOAuth = jest.fn();
 const mockSuspendForUpdate = jest.fn();
 const mockDeleteCredentialBindings = jest.fn();
 const mockCopyCredentialBindings = jest.fn();
+// Mutable so tests can reshape it: deleting `suspendForUpdate` emulates the
+// CredentialBindingDaoDbImpl shape (database mode has no such method).
+const mockCredentialBindingDao: Record<string, unknown> = {
+  suspendForUpdate: mockSuspendForUpdate,
+  delete: jest.fn().mockResolvedValue(undefined),
+};
 
 jest.mock('../../src/dao/DaoFactory.js', () => ({
-  getCredentialBindingDao: jest.fn(() => ({ suspendForUpdate: mockSuspendForUpdate, delete: jest.fn().mockResolvedValue(undefined) })),
+  getCredentialBindingDao: jest.fn(() => mockCredentialBindingDao),
   getServerDao: jest.fn(() => mockServerDao),
   getUserDao: jest.fn(() => mockUserDao),
   getGroupDao: jest.fn(() => mockGroupDao),
@@ -3214,6 +3220,120 @@ describe('serverController - updateServer', () => {
 
         expect(mockDeleteCredentialBindings).toHaveBeenCalledWith({ serverName: 'test-server' });
         expect(mockCopyCredentialBindings).not.toHaveBeenCalled();
+      });
+
+      // Database mode regressions. CredentialBindingDaoDbImpl has no
+      // suspendForUpdate, so the invalidation guard is the only thing standing
+      // between a non-destination edit and an unconditional wipe of every
+      // user's binding. It must compare the destination through the same
+      // normalization as the fast path: TypeORM reads an unset column back as
+      // null while the persisted payload means "not set" by undefined.
+      describe('in database mode', () => {
+        const dbStdioServer = {
+          type: 'stdio',
+          command: '/usr/bin/node',
+          args: ['dist/index.js'],
+          env: {},
+          enabled: true,
+          owner: 'admin',
+          visibility: 'public',
+          credentialTemplate: [{ target: 'env', name: 'API_KEY', label: 'API key' }],
+          options: { timeout: 60000, resetTimeoutOnProgress: true, idleTimeoutMs: 300000 },
+          idleTimeoutMs: 300000,
+          // Database mode reads unset nullable columns back as null.
+          url: null,
+          description: null,
+          tags: null,
+          openapi: null,
+          proxy: null,
+        };
+
+        beforeEach(() => {
+          delete mockCredentialBindingDao.suspendForUpdate;
+          delete mockRequest.body.newName;
+          mockServerDao.findById.mockResolvedValue({ name: 'test-server', ...dbStdioServer });
+          mockAddOrUpdateServer.mockResolvedValue({ success: true });
+        });
+
+        afterEach(() => {
+          mockCredentialBindingDao.suspendForUpdate = mockSuspendForUpdate;
+        });
+
+        it('keeps bindings when a timeout-only edit takes the slow path', async () => {
+          mockRequest.body.config = {
+            ...dbStdioServer,
+            url: undefined,
+            description: '',
+            tags: [],
+            openapi: undefined,
+            proxy: undefined,
+            options: { timeout: 120000, resetTimeoutOnProgress: true },
+          };
+
+          await updateServer(mockRequest as Request, mockResponse as Response);
+
+          expect(mockAddOrUpdateServer).toHaveBeenCalledWith(
+            'test-server',
+            expect.anything(),
+            true,
+          );
+          expect(mockDeleteCredentialBindings).not.toHaveBeenCalled();
+          expect(mockSuspendForUpdate).not.toHaveBeenCalled();
+          expect(mockJson).toHaveBeenCalledWith(
+            expect.objectContaining({ success: true }),
+          );
+        });
+
+        it('keeps bindings when an openapi credential server edits only its timeout', async () => {
+          const dbOpenApiServer = {
+            type: 'openapi',
+            url: null,
+            openapi: {
+              version: '3.1.0',
+              url: 'https://example.com/openapi.json',
+              passthroughHeaders: [],
+            },
+            enabled: true,
+            owner: 'admin',
+            visibility: 'public',
+            credentialTemplate: [{ target: 'headers', name: 'X-Key' }],
+            options: { timeout: 60000 },
+          };
+          mockServerDao.findById.mockResolvedValue({ name: 'test-server', ...dbOpenApiServer });
+          mockRequest.body.config = {
+            ...dbOpenApiServer,
+            description: '',
+            tags: [],
+            proxy: undefined,
+            options: { timeout: 120000 },
+          };
+
+          await updateServer(mockRequest as Request, mockResponse as Response);
+
+          expect(mockDeleteCredentialBindings).not.toHaveBeenCalled();
+          expect(mockAddOrUpdateServer).toHaveBeenCalledWith(
+            'test-server',
+            expect.anything(),
+            true,
+          );
+        });
+
+        it('still drops bindings when the credential slots themselves change', async () => {
+          mockRequest.body.config = {
+            ...dbStdioServer,
+            url: undefined,
+            description: '',
+            tags: [],
+            openapi: undefined,
+            proxy: undefined,
+            options: { timeout: 60000, resetTimeoutOnProgress: true },
+            credentialTemplate: [{ target: 'env', name: 'OTHER_KEY', label: 'Other' }],
+          };
+
+          await updateServer(mockRequest as Request, mockResponse as Response);
+
+          expect(mockDeleteCredentialBindings).toHaveBeenCalledWith({ serverName: 'test-server' });
+        });
       });
     });
 
