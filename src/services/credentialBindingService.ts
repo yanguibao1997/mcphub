@@ -256,33 +256,62 @@ export const saveCredentialBinding = async (
     throw new CredentialBindingError('Provide values for all declared credential slots');
   const record = values as Record<string, unknown>;
   const ids = slots.map(credentialSlotId);
-  if (
-    Object.keys(record).some((id) => !ids.includes(id)) ||
-    ids.some(
-      (id) =>
-        typeof record[id] !== 'string' ||
-        !(record[id] as string).trim() ||
-        (record[id] as string).length > 16384 ||
-        (record[id] as string).includes('\0') ||
-        (id.startsWith('headers.') && /[\r\n]/.test(record[id] as string)),
-    )
-  )
+  if (Object.keys(record).some((id) => !ids.includes(id)))
     throw new CredentialBindingError(
-      'Provide a non-empty value for every declared slot; undeclared slots and invalid header values are not allowed',
+      'Provide values for declared slots only; undeclared slots and invalid header values are not allowed',
     );
-  if (slots.some((slot) => !isCredentialValueAllowed(slot, record[credentialSlotId(slot)])))
-    throw new CredentialBindingError('Invalid URL credential binding');
+  // Partial update: a blank or absent slot keeps its saved value. The request
+  // must still provide at least one value, and every kept value is revalidated
+  // against the current template in case the template narrowed since it was
+  // saved.
+  const dao = getCredentialBindingDao();
+  const existing = await dao.get(serverName, username);
+  const existingValues = existing ? await decryptCredentialValues(existing) : {};
+  const merged: Record<string, string> = {};
+  let providedCount = 0;
+  for (const slot of slots) {
+    const id = credentialSlotId(slot);
+    const raw = record[id];
+    if (raw === undefined || raw === null || raw === '' || (typeof raw === 'string' && !raw.trim())) {
+      if (existingValues[id] === undefined)
+        throw new CredentialBindingError(`No saved value for slot '${id}'; provide one`);
+      merged[id] = existingValues[id];
+      continue;
+    }
+    if (
+      typeof raw !== 'string' ||
+      raw.length > 16384 ||
+      raw.includes('\0') ||
+      (id.startsWith('headers.') && /[\r\n]/.test(raw))
+    )
+      throw new CredentialBindingError(
+        'Provide a non-empty value for every declared slot; undeclared slots and invalid header values are not allowed',
+      );
+    merged[id] = raw;
+    providedCount += 1;
+  }
+  if (!providedCount)
+    throw new CredentialBindingError(
+      'Provide a value for at least one slot; blank slots keep their saved values',
+    );
+  const stale = slots.find((slot) => !isCredentialValueAllowed(slot, merged[credentialSlotId(slot)]));
+  if (stale) {
+    const kept =
+      merged[credentialSlotId(stale)] === existingValues[credentialSlotId(stale)];
+    throw new CredentialBindingError(
+      kept
+        ? `Saved value for slot '${credentialSlotId(stale)}' no longer matches the template; provide a new value`
+        : stale.target === 'url'
+          ? 'Invalid URL credential binding'
+          : `Invalid value for slot '${credentialSlotId(stale)}'`,
+    );
+  }
   const binding: StoredCredentialBinding = {
     serverName,
     username,
-    encryptedValues: await encryptCredentialValues(
-      serverName,
-      username,
-      record as Record<string, string>,
-    ),
+    encryptedValues: await encryptCredentialValues(serverName, username, merged),
     updatedAt: new Date().toISOString(),
   };
-  const dao = getCredentialBindingDao();
   if (guard) {
     if (!(await dao.compareAndSave(binding, guard.expected)))
       throw new CredentialBindingError('Target credentials changed; refresh and try again');

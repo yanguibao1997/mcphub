@@ -900,3 +900,84 @@ describe('per-principal cache directory injection', () => {
     expect(fs.existsSync(otherResolved.config.env?.MCPHUB_CACHE_DIR ?? '')).toBe(true);
   });
 });
+
+describe('partial credential updates', () => {
+  const multi: ServerConfig = {
+    type: 'stdio',
+    command: 'node',
+    owner: 'admin',
+    visibility: 'public',
+    credentialTemplate: [
+      { target: 'env', name: 'TOKEN', label: 'Token' },
+      { target: 'env', name: 'REGION', label: 'Region' },
+    ],
+  };
+
+  test('keeps saved values for blank and absent slots and replaces provided ones', async () => {
+    await saveCredentialBinding('multi', 'alice', multi, {
+      'env.TOKEN': 't1',
+      'env.REGION': 'r1',
+    });
+    // A provided value replaces its slot; a whitespace-only value keeps the saved one.
+    await saveCredentialBinding('multi', 'alice', multi, { 'env.TOKEN': 't2', 'env.REGION': '  ' });
+    const resolved = await resolveCredentialBinding('multi', 'alice', multi);
+    expect(resolved.config.env?.TOKEN).toBe('t2');
+    expect(resolved.config.env?.REGION).toBe('r1');
+    // An absent slot keeps its saved value too.
+    await saveCredentialBinding('multi', 'alice', multi, { 'env.REGION': 'r2' });
+    const updated = await resolveCredentialBinding('multi', 'alice', multi);
+    expect(updated.config.env?.TOKEN).toBe('t2');
+    expect(updated.config.env?.REGION).toBe('r2');
+  });
+
+  test('rejects a slot with no saved value instead of storing nothing', async () => {
+    await expect(
+      saveCredentialBinding('multi', 'bob', multi, { 'env.TOKEN': 't1' }),
+    ).rejects.toThrow('env.REGION');
+  });
+
+  test('rejects a request that provides no value at all', async () => {
+    await saveCredentialBinding('multi', 'alice', multi, { 'env.TOKEN': 't1', 'env.REGION': 'r1' });
+    await expect(saveCredentialBinding('multi', 'alice', multi, {})).rejects.toThrow(
+      'at least one',
+    );
+    await expect(
+      saveCredentialBinding('multi', 'alice', multi, { 'env.TOKEN': '', 'env.REGION': '  ' }),
+    ).rejects.toThrow('at least one');
+  });
+
+  test('revalidates kept values against the current template', async () => {
+    const urlServer: ServerConfig = {
+      type: 'sse',
+      url: 'https://api.example.com/{{url.tenant}}/v1',
+      owner: 'admin',
+      visibility: 'public',
+      credentialTemplate: [
+        { target: 'url', name: 'tenant', allowed: ['team-a'] },
+        { target: 'headers', name: 'X-Token', label: 'Token' },
+      ],
+    };
+    await saveCredentialBinding('url-slot', 'alice', urlServer, {
+      'url.tenant': 'team-a',
+      'headers.X-Token': 'tok1',
+    });
+    const narrowed: ServerConfig = {
+      ...urlServer,
+      credentialTemplate: [
+        { target: 'url', name: 'tenant', allowed: ['team-b'] },
+        { target: 'headers', name: 'X-Token', label: 'Token' },
+      ],
+    };
+    // Keeping the no-longer-allowed value must fail; providing it explicitly passes.
+    await expect(
+      saveCredentialBinding('url-slot', 'alice', narrowed, { 'headers.X-Token': 'tok2' }),
+    ).rejects.toThrow('no longer matches');
+    await saveCredentialBinding('url-slot', 'alice', narrowed, {
+      'url.tenant': 'team-b',
+      'headers.X-Token': 'tok2',
+    });
+    expect(
+      (await resolveCredentialBinding('url-slot', 'alice', narrowed)).config.headers?.['X-Token'],
+    ).toBe('tok2');
+  });
+});

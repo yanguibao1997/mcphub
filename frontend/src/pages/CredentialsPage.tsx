@@ -1,4 +1,5 @@
 import { userPath } from '../utils/userPath.js';
+import { Eye, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
@@ -25,6 +26,7 @@ const CredentialForm = ({
     binding.configured ? 'view' : 'edit',
   );
   const [values, setValues] = useState<Record<string, string>>({});
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [sourceServer, setSourceServer] = useState('');
   const [overwrite, setOverwrite] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -36,6 +38,7 @@ const CredentialForm = ({
   const changeMode = (next: typeof mode) => {
     setMode(next);
     setValues({});
+    setRevealed({});
     setSourceServer('');
     setOverwrite(false);
     setFeedback(undefined);
@@ -168,6 +171,8 @@ const CredentialForm = ({
             </p>
             {binding.credentialTemplate.map((slot) => {
               const id = `${slot.target}.${slot.name}`;
+              const configured = binding.configuredSlots.includes(id);
+              const preview = binding.valuePreviews?.[id];
               return (
                 <label key={id} className="block space-y-1 text-sm">
                   <span className="font-medium">{slot.label || slot.name}</span>
@@ -177,15 +182,25 @@ const CredentialForm = ({
                       {t('credentials.prefixApplied', { prefix: slot.prefix.trimEnd() })}
                     </span>
                   )}
+                  {configured && preview && (
+                    <span className="hub-mono block text-xs text-[var(--hub-ink-3)]">
+                      {t('credentials.savedPreview', { preview })}
+                    </span>
+                  )}
                   {slot.target === 'url' ? (
                     <Select
-                      required
+                      required={!configured}
                       className="w-full"
                       value={values[id] || ''}
                       onChange={(nextValue) => setValues({ ...values, [id]: nextValue })}
                       mutedWhenEmpty
                       options={[
-                        { value: '', label: t('credentials.enterValue') },
+                        configured
+                          ? {
+                              value: '',
+                              label: t('credentials.keepCurrent', { preview: preview ?? '' }),
+                            }
+                          : { value: '', label: t('credentials.enterValue') },
                         ...(slot.allowed?.map((allowedValue) => ({
                           value: allowedValue,
                           label: allowedValue,
@@ -193,20 +208,29 @@ const CredentialForm = ({
                       ]}
                     />
                   ) : (
-                    <input
-                      type="password"
-                      required
-                      autoComplete="new-password"
-                      maxLength={16384}
-                      value={values[id] || ''}
-                      placeholder={t(
-                        binding.configuredSlots.includes(id)
-                          ? 'credentials.replaceValue'
-                          : 'credentials.enterValue',
-                      )}
-                      className="hub-input"
-                      onChange={(event) => setValues({ ...values, [id]: event.target.value })}
-                    />
+                    <span className="relative block">
+                      <input
+                        type={revealed[id] ? 'text' : 'password'}
+                        required={!configured}
+                        autoComplete="new-password"
+                        maxLength={16384}
+                        value={values[id] || ''}
+                        placeholder={t(
+                          configured ? 'credentials.keepOrReplace' : 'credentials.enterValue',
+                        )}
+                        className="hub-input pr-10"
+                        onChange={(event) => setValues({ ...values, [id]: event.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[var(--hub-ink-3)] hover:text-[var(--hub-ink-1)]"
+                        aria-label={t(revealed[id] ? 'credentials.hideValue' : 'credentials.showValue')}
+                        aria-pressed={Boolean(revealed[id])}
+                        onClick={() => setRevealed({ ...revealed, [id]: !revealed[id] })}
+                      >
+                        {revealed[id] ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
+                      </button>
+                    </span>
                   )}
                 </label>
               );
