@@ -1,5 +1,6 @@
 import type { AxiosResponse } from 'axios';
 import type { OpenAPIV3 } from 'openapi-types';
+import { parseJsonKeepingNumbers } from './faithfulNumber.js';
 
 /**
  * Response decoding and MCP result formatting for OpenAPI tool calls (#1877).
@@ -305,17 +306,15 @@ export function decodeOpenApiResponse(
   );
   const uri = buildResourceUri(tool, resolvedTarget);
 
-  if (isJsonMediaType(mimeType)) {
+  // JSON is often served as text (raw.githubusercontent.com sends `text/plain`).
+  // Axios parsed it whatever the header said, until `arraybuffer` turned that off.
+  if (isJsonMediaType(mimeType) || isTextMediaType(mimeType)) {
     const text = decodeBufferToText(buffer, charset);
     try {
-      return JSON.parse(text);
+      return parseJsonKeepingNumbers(text);
     } catch {
       return text;
     }
-  }
-
-  if (isTextMediaType(mimeType)) {
-    return decodeBufferToText(buffer, charset);
   }
 
   if (mimeType && mimeType !== '*/*') {
@@ -346,7 +345,7 @@ export function decodeOpenApiResponse(
     try {
       const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
       try {
-        return JSON.parse(text);
+        return parseJsonKeepingNumbers(text);
       } catch {
         return text;
       }

@@ -37,6 +37,7 @@ import { normalizeCodeModeConfig, type ResolvedCodeModeConfig } from './codeMode
 // Reference to serverInfos from mcpService - will be set via init
 let serverInfosRef: ServerInfo[] = [];
 let getServerInfosFn: () => ServerInfo[] = () => serverInfosRef;
+let resolveRoutesFn: ((servers: ServerInfo[]) => Promise<ServerInfo[]>) | undefined;
 let filterToolsByConfigFn: (
   serverName: string,
   tools: Tool[],
@@ -67,12 +68,14 @@ export const initSmartRoutingService = (
     serverConfig?: IGroupServerConfig,
     options?: { skipPolicy?: boolean },
   ) => Promise<Tool[]>,
+  resolveRoutes?: (servers: ServerInfo[]) => Promise<ServerInfo[]>,
 ) => {
   // Store the getter to avoid stale references while staying ESM-safe
   getServerInfosFn = getServerInfos;
   serverInfosRef = getServerInfos();
   filterToolsByConfigFn = filterToolsByConfig;
   filterToolsByGroupFn = filterToolsByGroup;
+  resolveRoutesFn = resolveRoutes;
 };
 
 /**
@@ -537,7 +540,8 @@ const getAvailableServers = async (
   const policy =
     existingPolicy ??
     (await getToolPolicy(targetGroup, undefined, routeKind ? { routeKind } : undefined));
-  const serving = getServerInfos().filter(canServeToolRequests);
+  const infos = getServerInfos();
+  const serving = ((await resolveRoutesFn?.(infos)) ?? infos).filter(canServeToolRequests);
   const servers: ServerInfo[] = [];
   for (const server of serving) {
     const decision =
@@ -1218,10 +1222,14 @@ export const handleSearchToolsRequest = async (
               };
             }
           }
+        } else {
+          // The index can keep rows of tools the server no longer has (a per-user
+          // sync never prunes them); describe_tool and call_tool reject those names
+          return null;
         }
       }
 
-      // Fallback to search result if server or tool not found or disabled
+      // Fallback to search result if the server has no tool list or the tool is disabled
       const fallbackToolConfig = findToolConfig(
         effectiveToolsConfig,
         result.serverName,

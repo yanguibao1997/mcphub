@@ -1,4 +1,6 @@
+import { run as encryptSecrets } from '../../src/cli/commands/encrypt-secrets.js';
 import { loadOriginalSettings } from '../../src/config/index.js';
+import { ServerDaoImpl } from '../../src/dao/ServerDao.js';
 import { ServerDaoDbImpl } from '../../src/dao/ServerDaoDbImpl.js';
 import { UserGroupDaoImpl } from '../../src/dao/UserGroupDao.js';
 import {
@@ -231,6 +233,8 @@ jest.mock('../../src/db/repositories/GroupRepository.js', () => ({
   })),
 }));
 jest.mock('../../src/config/index.js', () => ({
+  getSettingsGeneration: () => 0,
+  clearSettingsCache: jest.fn(),
   getSettingsPath: () => settingsPath,
   loadOriginalSettings: jest.fn(() => JSON.parse(fs.readFileSync(settingsPath, 'utf8'))),
   replaceEnvVars: jest.requireActual('../../src/config/index.js').replaceEnvVars,
@@ -260,6 +264,7 @@ beforeEach(() => {
 afterEach(() => {
   fs.rmSync(path.dirname(settingsPath), { recursive: true, force: true });
   delete process.env.MCPHUB_SETTINGS_SYNC;
+  delete process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS;
 });
 
 test('upserts by name, retains IDs and unrelated entries, clears removed fields on restart', async () => {
@@ -273,7 +278,12 @@ test('upserts by name, retains IDs and unrelated entries, clears removed fields 
   groups.set('team', { id: 'existing-group', name: 'team', owner: 'old-owner' });
   write({
     mcpServers: { remote, local: { command: 'node', startOnDemand: true, idleTimeoutMs: 1000 } },
-    groups: [{ name: 'team', servers: [{ name: 'remote', alias: 'r', preserveToolNames: true, tools: ['search'] }] }],
+    groups: [
+      {
+        name: 'team',
+        servers: [{ name: 'remote', alias: 'r', preserveToolNames: true, tools: ['search'] }],
+      },
+    ],
     users: [{ username: 'ignored' }],
     bearerKeys: ['ignored'],
     systemConfig: { routing: {} },
@@ -311,7 +321,9 @@ test('rotates an existing legacy id in place and remaps its references (#1056)',
   servers.set('remote', { id: legacyServerId('remote'), name: 'remote' });
   systemConfigs.set('default', {
     id: 'default',
-    toolPolicies: [{ id: 'p1', serverId: legacyServerId('remote'), tools: ['search'], action: 'deny' }],
+    toolPolicies: [
+      { id: 'p1', serverId: legacyServerId('remote'), tools: ['search'], action: 'deny' },
+    ],
     network: { fakeIpExceptions: [{ serverId: legacyServerId('remote'), host: 'h' }] },
   });
   write({ mcpServers: { remote } });
@@ -614,7 +626,10 @@ test('omitted ownership is cleared on adoption; explicitly declared ownership is
 });
 
 test('syncs group instructions and clears them when the key is removed', async () => {
-  write({ mcpServers: { remote }, groups: [{ name: 'team', instructions: 'Use fetch first.', skillsDelivery: 'both' }] });
+  write({
+    mcpServers: { remote },
+    groups: [{ name: 'team', instructions: 'Use fetch first.', skillsDelivery: 'both' }],
+  });
   await syncSettingsToDatabase();
   expect(groups.get('team')?.instructions).toBe('Use fetch first.');
   expect(groups.get('team')?.skillsDelivery).toBe('both');
@@ -1191,5 +1206,212 @@ describe('userGroups reconciliation (#1823)', () => {
     });
     await expect(initializeDatabaseMode()).resolves.toBe(true);
     expect(seedUserGroup).toHaveBeenCalledWith(expect.objectContaining({ id: 'exported' }));
+  });
+});
+
+test('encrypts shared OAuth on sync and rotation without losing the grant on restart', async () => {
+  const previous = process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
+  process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
+  try {
+    const oauth = { clientId: 'app', clientSecret: '${SYNC_CLIENT_SECRET}' };
+    const env = { SYNC_CLIENT_SECRET: 'secret' };
+    write({ mcpServers: { remote: { ...remote, env, oauth } } });
+    await syncSettingsToDatabase();
+    expect((servers.get('remote')!.oauth as Server['oauth'])?.clientSecret).toMatch(/^enc:v1:/);
+    await persistTokens('remote', { accessToken: 'first', refreshToken: 'refresh' });
+    await persistTokens('remote', { accessToken: 'second' });
+    const stored = servers.get('remote')!.oauth as NonNullable<Server['oauth']>;
+    expect(stored.accessToken).toMatch(/^enc:v1:/);
+    expect(stored.refreshToken).toMatch(/^enc:v1:/);
+    await encryptSecrets(['--file', settingsPath], {});
+    await syncSettingsToDatabase();
+    expect(servers.get('remote')!.oauth).toEqual(stored);
+    expect((await new ServerDaoDbImpl().findById('remote'))?.oauth).toEqual({
+      ...oauth,
+      accessToken: 'second',
+      refreshToken: 'refresh',
+    });
+  } finally {
+    if (previous === undefined) delete process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
+    else process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = previous;
+  }
+});
+
+test('round-trips encrypted JSON OAuth secrets and rejects misplaced or unreadable ciphertext', async () => {
+  const previous = process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
+  process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 8).toString('base64');
+  try {
+    const oauth = {
+      clientSecret: 'secret',
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      pendingAuthorization: { state: 'state', codeVerifier: 'verifier' },
+      dynamicRegistration: { enabled: true, initialAccessToken: 'initial' },
+    };
+    write({ mcpServers: { remote: { ...remote, id: 'remote-id', oauth } } });
+    const dao = new ServerDaoImpl();
+    await dao.update('remote', { enabled: true });
+    const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    const stored = saved.mcpServers.remote.oauth;
+    for (const value of [
+      stored.clientSecret,
+      stored.accessToken,
+      stored.refreshToken,
+      stored.pendingAuthorization.codeVerifier,
+      stored.dynamicRegistration.initialAccessToken,
+    ]) {
+      expect(value).toMatch(/^enc:v1:/);
+    }
+    expect((await new ServerDaoImpl().findById('remote'))?.oauth).toEqual(oauth);
+    stored.accessToken = stored.refreshToken;
+    write(saved);
+    await expect(new ServerDaoImpl().findById('remote')).rejects.toThrow(/authentication failed/);
+    delete process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
+    await expect(new ServerDaoImpl().findById('remote')).rejects.toThrow(/not configured/);
+  } finally {
+    if (previous === undefined) delete process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
+    else process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = previous;
+  }
+});
+
+test('syncs declared CIDRs only when explicitly enabled and preserves other network settings', async () => {
+  systemConfigs.set('default', {
+    id: 'default',
+    network: { allowedCidrs: ['10.0.0.1/32'], fakeIpExceptions: [{ hostname: 'keep' }] },
+  });
+  write({ systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] } } });
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')?.network).toEqual({
+    allowedCidrs: ['10.0.0.1/32'],
+    fakeIpExceptions: [{ hostname: 'keep' }],
+  });
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')?.network).toEqual({
+    allowedCidrs: ['10.0.0.2/32'],
+    fakeIpExceptions: [{ hostname: 'keep' }],
+  });
+});
+
+test('rejects invalid declared CIDRs before applying server changes', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  write({ mcpServers: { remote }, systemConfig: { network: { allowedCidrs: ['10.0.0.1'] } } });
+  await expect(syncSettingsToDatabase()).rejects.toThrow();
+  expect(servers.size).toBe(0);
+});
+
+test('an omitted CIDR field preserves the existing list while an empty array clears it', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  systemConfigs.set('default', { id: 'default', network: { allowedCidrs: ['10.0.0.1/32'] } });
+  write({ systemConfig: { network: {} } });
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')?.network).toEqual({ allowedCidrs: ['10.0.0.1/32'] });
+  write({ systemConfig: { network: { allowedCidrs: [] } } });
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')?.network).toEqual({ allowedCidrs: [] });
+});
+
+test('rolls back CIDR changes when another declaration cannot be saved', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  systemConfigs.set('default', { id: 'default', network: { allowedCidrs: ['10.0.0.1/32'] } });
+  failGroupSave = true;
+  write({
+    systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] } },
+    groups: [{ name: 'team' }],
+  });
+  await expect(syncSettingsToDatabase()).rejects.toThrow('DB write failed');
+  expect(systemConfigs.get('default')?.network).toEqual({ allowedCidrs: ['10.0.0.1/32'] });
+});
+
+test('creates the singleton when CIDRs are declared on an empty database', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  write({ systemConfig: { network: { allowedCidrs: ['10.0.0.2/32', '10.0.0.2/32'] } } });
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')?.network).toEqual({ allowedCidrs: ['10.0.0.2/32'] });
+});
+
+test.each([
+  ['a bare address', ['10.0.0.1']],
+  ['null', null],
+])('first boot fails closed on %s without persisting the allowlist', async (_, allowedCidrs) => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  const fakeIpExceptions = [{ serverId: 's', hostname: 'keep.example.com' }];
+  write({
+    mcpServers: { remote },
+    systemConfig: { network: { allowedCidrs, fakeIpExceptions } },
+  });
+  await expect(initializeDatabaseMode()).resolves.toBe(false);
+  expect(servers.size).toBe(0);
+  expect(transaction).not.toHaveBeenCalled();
+  expect(systemConfigs.get('default')?.network).toEqual({ fakeIpExceptions });
+});
+
+test('first boot writes the declared CIDRs through sync, or through the seed when not opted in', async () => {
+  write({ systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] } } });
+  await expect(initializeDatabaseMode()).resolves.toBe(true);
+  expect(seedSystemConfig.mock.lastCall?.[0].network).toEqual({ allowedCidrs: ['10.0.0.2/32'] });
+
+  systemConfigs.clear();
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  await expect(initializeDatabaseMode()).resolves.toBe(true);
+  expect(seedSystemConfig.mock.lastCall?.[0].network).toEqual({});
+  expect(systemConfigs.get('default')?.network).toEqual({ allowedCidrs: ['10.0.0.2/32'] });
+});
+
+test('creates a missing system_config row with defaults when only CIDRs are declared', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  write({ systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] } } });
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')).toMatchObject({
+    id: 'default',
+    nameSeparator: '-',
+    routing: {},
+    network: { allowedCidrs: ['10.0.0.2/32'] },
+  });
+});
+
+test('logs the CIDR result and does not write an unchanged list', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  systemConfigs.set('default', { id: 'default', network: { allowedCidrs: ['10.0.0.1/32'] } });
+  const log = jest.spyOn(logger, 'log');
+  write({ systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] } } });
+  await syncSettingsToDatabase();
+  expect(log).toHaveBeenCalledWith(
+    'Settings sync: systemConfig.network.allowedCidrs replaced (1 ranges)',
+  );
+  failSystemConfigWrite = true;
+  await syncSettingsToDatabase();
+  expect(log).toHaveBeenCalledWith(
+    'Settings sync: systemConfig.network.allowedCidrs unchanged (1 ranges)',
+  );
+  log.mockRestore();
+});
+
+test('applies CIDRs and tool policies together after a legacy id rotation', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  const serverId = '33333333-3333-4333-8333-333333333333';
+  const policy = { id: 'allow-search', effect: 'allow', serverId, tool: 'search' };
+  servers.set('remote', { id: legacyServerId('remote'), name: 'remote' });
+  systemConfigs.set('default', {
+    id: 'default',
+    routing: { skipAuth: false },
+    network: {
+      allowedCidrs: ['10.0.0.1/32'],
+      fakeIpExceptions: [{ serverId: legacyServerId('remote'), hostname: 'h.example.com' }],
+    },
+  });
+  write({
+    mcpServers: { remote: { ...remote, id: serverId } },
+    systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] }, toolPolicies: [policy] },
+  });
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')).toEqual({
+    id: 'default',
+    routing: { skipAuth: false },
+    toolPolicies: [policy],
+    network: {
+      allowedCidrs: ['10.0.0.2/32'],
+      fakeIpExceptions: [{ serverId, hostname: 'h.example.com' }],
+    },
   });
 });

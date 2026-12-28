@@ -33,7 +33,23 @@ export const hasCredentialTemplate = (config?: ServerConfig): boolean =>
   Array.isArray(config?.credentialTemplate) && config.credentialTemplate.length > 0;
 
 export const hasPersonalAuthentication = (config?: ServerConfig): boolean =>
-  hasCredentialTemplate(config) || config?.oauth?.identityMode === 'personal';
+  hasCredentialTemplate(config) ||
+  (config?.oauth?.enabled !== false && config?.oauth?.identityMode === 'personal');
+
+/**
+ * Whether `server` is a route whose tools depend on who is looking, because its
+ * primary connects with each user's own credentials.
+ */
+export const isRouteOverPersonalPrimary = (
+  server: { config?: ServerConfig },
+  servers: ReadonlyArray<{ name: string; config?: ServerConfig }>,
+): boolean => {
+  const primary = server.config?.route?.primary;
+  return (
+    primary !== undefined &&
+    hasPersonalAuthentication(servers.find(({ name }) => name === primary)?.config)
+  );
+};
 
 export const credentialSlotId = (slot: CredentialSlot): string => `${slot.target}.${slot.name}`;
 
@@ -203,6 +219,7 @@ export const validateCredentialTemplate = (config: ServerConfig): CredentialSlot
   // OAuth was never configured. Only that bare shared label is harmless.
   const hasOAuthConfig =
     config.oauth &&
+    config.oauth.enabled !== false &&
     Object.keys(config.oauth).some(
       (key) => key !== 'identityMode' || config.oauth?.identityMode !== 'shared',
     );
