@@ -176,4 +176,100 @@ describe('ActivityLoggingService', () => {
     expect(persisted.errorMessage).toBe('Credential-templated server tool call failed');
     expect(JSON.stringify(persisted)).not.toContain('alice-personal-secret');
   });
+
+  describe('storeCredentialToolPayload', () => {
+    it.each(['hasCredentialTemplate', 'requestScoped'] as const)(
+      'stores input and real error for %s calls when enabled',
+      async (credentialFlag) => {
+        mockGetCachedSystemConfig.mockReturnValue({
+          activityLog: { storeToolPayload: true, storeCredentialToolPayload: true },
+        });
+        await getActivityLoggingService().logToolCall({
+          server: 'archery-mcp',
+          tool: 'query_sql',
+          duration: 60000,
+          status: 'error',
+          input: { sql: 'SELECT 1 FROM dual' },
+          output: { rows: 'echo-must-stay-omitted' },
+          errorMessage: 'MCP error -32001: TimeoutError: Request timed out',
+          [credentialFlag]: true,
+        });
+
+        const persisted = mockCreate.mock.calls[0][0];
+        expect(persisted.input).toContain('SELECT 1 FROM dual');
+        expect(persisted.input).not.toContain('_omitted');
+        expect(persisted.output).toContain('_omitted');
+        expect(persisted.output).toContain('security policy');
+        expect(persisted.errorMessage).toBe('MCP error -32001: TimeoutError: Request timed out');
+        expect(JSON.stringify(persisted)).not.toContain('echo-must-stay-omitted');
+      },
+    );
+
+    it('still omits staged payloads (suppressPayload) when enabled', async () => {
+      mockGetCachedSystemConfig.mockReturnValue({
+        activityLog: { storeToolPayload: true, storeCredentialToolPayload: true },
+      });
+      await getActivityLoggingService().logToolCall({
+        server: 'staged-server',
+        tool: 'stage',
+        duration: 1,
+        status: 'success',
+        input: { ref: 'mcpfile://never-store-ref' },
+        hasCredentialTemplate: true,
+        suppressPayload: true,
+      });
+
+      const persisted = mockCreate.mock.calls[0][0];
+      // 占位符优先级沿用原实现：凭据类占位文案优先于 staged 占位文案，两者都代表不落库。
+      expect(persisted.input).toBe(
+        JSON.stringify({
+          _omitted: true,
+          _reason: 'activityLog payload storage is disabled by security policy',
+        }),
+      );
+      expect(JSON.stringify(persisted)).not.toContain('mcpfile://never-store-ref');
+    });
+
+    it('still omits credential input when the master storeToolPayload switch is off', async () => {
+      mockGetCachedSystemConfig.mockReturnValue({
+        activityLog: { storeToolPayload: false, storeCredentialToolPayload: true },
+      });
+      await getActivityLoggingService().logToolCall({
+        server: 'archery-mcp',
+        tool: 'query_sql',
+        duration: 1,
+        status: 'error',
+        input: { sql: 'master-off-must-not-store' },
+        output: { ok: true },
+        errorMessage: 'upstream failure detail',
+        hasCredentialTemplate: true,
+      });
+
+      const persisted = mockCreate.mock.calls[0][0];
+      expect(persisted.input).toContain('_omitted');
+      expect(persisted.input).not.toContain('master-off-must-not-store');
+      // 错误信息只受新开关约束，不受总开关约束（对齐非凭据调用的现有行为）。
+      expect(persisted.errorMessage).toBe('upstream failure detail');
+    });
+
+    it('keeps masking when the switch is unset even with storeToolPayload true', async () => {
+      mockGetCachedSystemConfig.mockReturnValue({ activityLog: { storeToolPayload: true } });
+      await getActivityLoggingService().logToolCall({
+        server: 'archery-mcp',
+        tool: 'query_sql',
+        duration: 1,
+        status: 'error',
+        input: { sql: 'unset-must-mask' },
+        output: { ok: true },
+        errorMessage: 'MCP error -32001: TimeoutError',
+        hasCredentialTemplate: true,
+      });
+
+      const persisted = mockCreate.mock.calls[0][0];
+      expect(persisted.input).toContain('_omitted');
+      expect(persisted.input).toContain('security policy');
+      expect(persisted.errorMessage).toBe('Credential-templated server tool call failed');
+      expect(JSON.stringify(persisted)).not.toContain('unset-must-mask');
+    });
+  });
 });

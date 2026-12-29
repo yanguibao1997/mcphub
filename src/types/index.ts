@@ -393,6 +393,10 @@ export interface SystemConfig {
     // treat tool arguments as sensitive can turn this off to store metadata only.
     // Defaults to true.
     storeToolPayload?: boolean;
+    // Whether to store the *input* payload and the real error message of
+    // credential-templated / request-scoped tool calls in activity logs.
+    // Output payloads stay omitted. Defaults to false (metadata only).
+    storeCredentialToolPayload?: boolean;
   };
   audit?: {
     retentionDays?: number;

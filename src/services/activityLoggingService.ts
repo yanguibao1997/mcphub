@@ -80,23 +80,26 @@ export class ActivityLoggingService {
 
     try {
       // Credential-protected calls are metadata-only because upstream responses can echo or
-      // transform secrets in ways field-level redaction cannot reliably detect.
-      const hasSensitiveCredentials = params.hasCredentialTemplate || params.requestScoped;
-      const storePayload =
-        this.shouldStoreToolPayload() &&
-        !hasSensitiveCredentials &&
-        params.suppressPayload !== true;
-      const omittedPayload = hasSensitiveCredentials
+      // transform secrets in ways field-level redaction cannot reliably detect. The
+      // activityLog.storeCredentialToolPayload switch explicitly opts a deployment into
+      // storing the *input* of such calls (plus the real error text); output stays omitted.
+      const sensitiveCredentials = params.hasCredentialTemplate || params.requestScoped;
+      const suppress = params.suppressPayload === true;
+      const masterStore = this.shouldStoreToolPayload() && !suppress;
+      const credentialStore = this.shouldStoreCredentialToolPayload();
+      const storeInput = masterStore && (!sensitiveCredentials || credentialStore);
+      const storeOutput = masterStore && !sensitiveCredentials;
+      const omittedPayload = sensitiveCredentials
         ? CREDENTIAL_TEMPLATE_PAYLOAD_OMITTED
-        : params.suppressPayload === true
+        : suppress
           ? STAGING_PAYLOAD_OMITTED
           : PAYLOAD_OMITTED;
       const errorMessage = params.errorMessage
-        ? params.requestScoped
-          ? REQUEST_SCOPED_CREDENTIAL_ERROR
-          : params.hasCredentialTemplate
-            ? CREDENTIAL_TEMPLATE_ERROR
-            : sanitizeStringForLogging(params.errorMessage)
+        ? sensitiveCredentials && !credentialStore
+          ? params.requestScoped
+            ? REQUEST_SCOPED_CREDENTIAL_ERROR
+            : CREDENTIAL_TEMPLATE_ERROR
+          : sanitizeStringForLogging(params.errorMessage)
         : undefined;
       const activity: Omit<IActivity, 'id'> & { ownerId?: string } = {
         policy: params.policy,
@@ -105,8 +108,8 @@ export class ActivityLoggingService {
         tool: params.tool,
         duration: params.duration,
         status: params.status,
-        input: this.serializePayload(params.input, storePayload, omittedPayload),
-        output: this.serializePayload(params.output, storePayload, omittedPayload),
+        input: this.serializePayload(params.input, storeInput, omittedPayload),
+        output: this.serializePayload(params.output, storeOutput, omittedPayload),
         group: params.group,
         username: params.username,
         ownerId: UserContextService.getInstance().getCurrentUser()?.id,
@@ -129,6 +132,15 @@ export class ActivityLoggingService {
    */
   private shouldStoreToolPayload(): boolean {
     return getCachedSystemConfig()?.activityLog?.storeToolPayload !== false;
+  }
+
+  /**
+   * Whether to persist tool call inputs (and the real error text) for
+   * credential-templated / request-scoped calls. Defaults to false: the
+   * credential-omission policy stays on unless a deployment opts in.
+   */
+  private shouldStoreCredentialToolPayload(): boolean {
+    return getCachedSystemConfig()?.activityLog?.storeCredentialToolPayload === true;
   }
 
   /**
