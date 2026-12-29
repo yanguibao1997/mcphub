@@ -39,6 +39,7 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
     normalizeToolNames,
     enableSessionRebuild,
     storeToolPayload,
+    storeCredentialToolPayload,
     auditRetentionDays,
     initialLoading,
   } = useRuntimeSettings();
@@ -48,6 +49,7 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
     updateNormalizeToolNames,
     updateSessionRebuild,
     updateStoreToolPayload,
+    updateStoreCredentialToolPayload,
     updateAuditRetentionDays,
   } = useSettingsActions();
 
@@ -139,7 +141,8 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
     initialLoading ||
     isSectionSaving('normalizeToolNames') ||
     isSectionSaving('sessionRebuild') ||
-    isSectionSaving('storeToolPayload');
+    isSectionSaving('storeToolPayload') ||
+    isSectionSaving('storeCredentialToolPayload');
 
   return (
     <div className="space-y-4">
@@ -314,6 +317,15 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
               checked={storeToolPayload}
               disabled={togglesBusy}
               onCheckedChange={(checked) => void updateStoreToolPayload(checked)}
+            />
+
+            <SettingsToggleRow
+              id="store-credential-tool-payload"
+              label={t('settings.storeCredentialToolPayload')}
+              description={t('settings.storeCredentialToolPayloadDescription')}
+              checked={storeCredentialToolPayload}
+              disabled={togglesBusy}
+              onCheckedChange={(checked) => void updateStoreCredentialToolPayload(checked)}
             />
           </div>
         </SettingsCard>

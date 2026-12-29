@@ -19,6 +19,7 @@ export type SettingsSectionKey =
   | 'fakeIpExceptions'
   | 'allowedCidrs'
   | 'storeToolPayload'
+  | 'storeCredentialToolPayload'
   | 'auditRetention'
   | 'adminMcp'
   | 'skillImportProxy'
@@ -213,6 +214,7 @@ export interface SystemSettings {
     network?: { allowedCidrs?: string[]; fakeIpExceptions?: FakeIpException[] };
     activityLog?: {
       storeToolPayload?: boolean;
+      storeCredentialToolPayload?: boolean;
     };
     adminMcp?: Partial<AdminMcpConfig>;
     audit?: {
@@ -257,6 +259,7 @@ export interface RuntimeSettingsContextValue {
   fakeIpExceptions: FakeIpException[];
   allowedCidrs: string[];
   storeToolPayload: boolean;
+  storeCredentialToolPayload: boolean;
   auditRetentionDays: number;
   adminMcpConfig: AdminMcpConfig;
   initialLoading: boolean;
@@ -324,6 +327,7 @@ export interface SettingsActionsContextValue {
   updateFakeIpExceptions: (value: FakeIpException[]) => Promise<boolean>;
   updateAllowedCidrs: (value: string[]) => Promise<boolean>;
   updateStoreToolPayload: (value: boolean) => Promise<boolean | undefined>;
+  updateStoreCredentialToolPayload: (value: boolean) => Promise<boolean | undefined>;
   updateAdminMcpConfig: (
     value: Partial<Pick<AdminMcpConfig, 'enabled' | 'readOnly'>>,
   ) => Promise<boolean | undefined>;

@@ -315,6 +315,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   const [allowedCidrs, setAllowedCidrs] = useState<string[]>([]);
   const [toolPolicies, setToolPolicies] = useState<ToolPolicyRule[]>();
   const [storeToolPayload, setStoreToolPayload] = useState<boolean>(true);
+  const [storeCredentialToolPayload, setStoreCredentialToolPayload] = useState<boolean>(false);
   const [adminMcpConfig, setAdminMcpConfig] = useState<AdminMcpConfig>({
     enabled: false,
     readOnly: true,
@@ -530,6 +531,12 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       }
       if (data.success && data.data?.systemConfig?.activityLog?.storeToolPayload !== undefined) {
         setStoreToolPayload(data.data.systemConfig.activityLog.storeToolPayload);
+      }
+      if (
+        data.success &&
+        data.data?.systemConfig?.activityLog?.storeCredentialToolPayload !== undefined
+      ) {
+        setStoreCredentialToolPayload(data.data.systemConfig.activityLog.storeCredentialToolPayload);
       }
       if (data.success && data.data?.systemConfig?.adminMcp) {
         const adminMcp = data.data.systemConfig.adminMcp;
@@ -905,6 +912,18 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     [runSystemConfigUpdate],
   );
 
+  const updateStoreCredentialToolPayload = useCallback(
+    async (value: boolean) =>
+      runSystemConfigUpdate(
+        'storeCredentialToolPayload',
+        { activityLog: { storeCredentialToolPayload: value } },
+        () => setStoreCredentialToolPayload(value),
+        'settings.storeCredentialToolPayloadUpdateFailed',
+        'Failed to update credential tool payload logging setting',
+      ),
+    [runSystemConfigUpdate],
+  );
+
   const updateAdminMcpConfig = useCallback(
     async (value: Partial<Pick<AdminMcpConfig, 'enabled' | 'readOnly'>>) =>
       runSystemConfigUpdate(
@@ -1069,6 +1088,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       fakeIpExceptions,
       allowedCidrs,
       storeToolPayload,
+      storeCredentialToolPayload,
       auditRetentionDays,
       adminMcpConfig,
       initialLoading,
@@ -1093,6 +1113,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       fakeIpExceptions,
       allowedCidrs,
       storeToolPayload,
+      storeCredentialToolPayload,
       auditRetentionDays,
       adminMcpConfig,
       initialLoading,
@@ -1133,6 +1154,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateFakeIpExceptions,
       updateAllowedCidrs,
       updateStoreToolPayload,
+      updateStoreCredentialToolPayload,
       updateAdminMcpConfig,
       updateAuditRetentionDays,
       exportMCPSettings,
@@ -1171,6 +1193,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateFakeIpExceptions,
       updateAllowedCidrs,
       updateStoreToolPayload,
+      updateStoreCredentialToolPayload,
       updateAdminMcpConfig,
       updateAuditRetentionDays,
       exportMCPSettings,
