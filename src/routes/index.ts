@@ -157,6 +157,7 @@ import {
   deleteBuiltinResource,
   readResource,
 } from '../controllers/builtinResourceController.js';
+import { listResourceTemplates, readResourceTemplate } from '../controllers/resourceTemplateController.js';
 import { uploadMcpbFile, uploadMiddleware } from '../controllers/mcpbController.js';
 import {
   assertStagingUploadLink,
@@ -1007,6 +1008,18 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/prompts/:id',
     requireManagementPermission('prompt.manage'),
     deleteBuiltinPrompt,
+  );
+
+  // Upstream resource templates use the same dashboard permission and MCP content policies.
+  authenticatedRouter.get(
+    '/resource-templates',
+    requireManagementPermission('resource.list'),
+    listResourceTemplates,
+  );
+  authenticatedRouter.post(
+    '/resource-templates/read',
+    requireManagementPermission('resource.list'),
+    readResourceTemplate,
   );
 
   // Built-in resource management routes
