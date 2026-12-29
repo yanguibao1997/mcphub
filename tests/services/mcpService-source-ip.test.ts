@@ -255,7 +255,7 @@ describe('mcpService activity logging source IP', () => {
         status: 'error',
         input: rawArguments,
         output: rawResult,
-        errorMessage: 'Tool returned error response',
+        errorMessage: '{"message":"tool failed for test"}',
       }),
     );
   });

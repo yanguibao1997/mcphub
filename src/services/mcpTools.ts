@@ -41,7 +41,11 @@ import {
   summarizeToolResultForLogging,
 } from '../utils/mcpRequestLogging.js';
 import { ToolUnavailableError } from '../utils/toolUnavailableError.js';
-import { formatErrorForLogging, summarizeErrorForLogging } from '../utils/serialization.js';
+import {
+  extractErrorTextFromResult,
+  formatErrorForLogging,
+  summarizeErrorForLogging,
+} from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
 import { attributeToolCallLogs, withToolCallLogContext } from '../utils/serverLogContext.js';
 import {
@@ -1647,7 +1651,9 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           ),
           // A nested call forwards its inner arguments, which may carry a ref.
           suppressPayload: containsStagingRef(finalArgs),
-          errorMessage: result.isError ? 'Tool returned error response' : undefined,
+          errorMessage: result.isError
+            ? (extractErrorTextFromResult(result) ?? 'Tool returned error response')
+            : undefined,
         });
 
         if (extra?.codeModeSkipCompression === true) {
@@ -2018,7 +2024,9 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         // A staged call carries refs and staging paths; the ref is a download
         // capability, so it never enters the activity record.
         suppressPayload: containsStagingRef(request.params.arguments),
-        errorMessage: result.isError ? 'Tool returned error response' : undefined,
+        errorMessage: result.isError
+          ? (extractErrorTextFromResult(result) ?? 'Tool returned error response')
+          : undefined,
       });
 
       return await maybeCompressToolResult(result, {

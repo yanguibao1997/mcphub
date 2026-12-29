@@ -432,3 +432,24 @@ export const excludeCircularProps = <T extends Record<string, any>>(
   });
   return result;
 };
+
+/**
+ * Extracts the human-readable error text from an MCP tool result whose
+ * `isError` flag is set, for storage in activity-log error messages. Joins
+ * all text blocks with newlines and caps the result so a chatty upstream
+ * cannot bloat the audit record. Returns undefined when no text exists.
+ */
+export const extractErrorTextFromResult = (result: unknown): string | undefined => {
+  const content = (result as { content?: Array<{ text?: unknown }> } | null | undefined)
+    ?.content;
+  if (!Array.isArray(content)) {
+    return undefined;
+  }
+  const texts = content
+    .map((block) => (typeof block?.text === 'string' ? block.text : undefined))
+    .filter((text): text is string => typeof text === 'string');
+  if (texts.length === 0) {
+    return undefined;
+  }
+  return texts.join('\n').slice(0, 2000);
+};
