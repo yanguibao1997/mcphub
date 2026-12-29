@@ -239,6 +239,8 @@ export const projectSystemConfig = (config: Json | undefined) => {
     }),
     discoveryEnabled: systemConfig.discovery?.enabled === true,
     activityLogStoresToolPayload: systemConfig.activityLog?.storeToolPayload !== false,
+    activityLogStoresCredentialToolPayload:
+      systemConfig.activityLog?.storeCredentialToolPayload === true,
     auditRetentionDays:
       typeof systemConfig.audit?.retentionDays === 'number'
         ? systemConfig.audit.retentionDays

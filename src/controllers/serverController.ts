@@ -3243,7 +3243,10 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 
     const hasSessionRebuildUpdate = typeof enableSessionRebuild === 'boolean';
 
-    const hasActivityLogUpdate = activityLog && typeof activityLog.storeToolPayload === 'boolean';
+    const hasActivityLogUpdate =
+      activityLog &&
+      (typeof activityLog.storeToolPayload === 'boolean' ||
+        typeof activityLog.storeCredentialToolPayload === 'boolean');
 
     if (adminMcp !== undefined) {
       if (typeof adminMcp !== 'object' || adminMcp === null || Array.isArray(adminMcp)) {
@@ -4098,6 +4101,13 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       systemConfig.activityLog = {
         ...systemConfig.activityLog,
         storeToolPayload: activityLog.storeToolPayload,
+      };
+    }
+
+    if (activityLog && typeof activityLog.storeCredentialToolPayload === 'boolean') {
+      systemConfig.activityLog = {
+        ...systemConfig.activityLog,
+        storeCredentialToolPayload: activityLog.storeCredentialToolPayload,
       };
     }
 

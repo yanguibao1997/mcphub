@@ -160,4 +160,15 @@ describe('projectSystemConfig', () => {
     expect(projected.adminMcp).toEqual({ enabled: true, readOnly: true });
     expectNoSecrets(projected);
   });
+
+  it('reports credential tool payload logging as off by default and on when set', () => {
+    const off = projectSystemConfig({});
+    expect(off.activityLogStoresToolPayload).toBe(true);
+    expect(off.activityLogStoresCredentialToolPayload).toBe(false);
+
+    const on = projectSystemConfig({
+      activityLog: { storeToolPayload: true, storeCredentialToolPayload: true },
+    });
+    expect(on.activityLogStoresCredentialToolPayload).toBe(true);
+  });
 });
